@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Labirin Gelap</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#050508">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="claude:search" content="Game horor sudut pandang orang pertama (POV) 3D: kabur dari labirin gelap hanya dengan senter, kumpulkan tiga kunci lalu temukan pintu hijau sebelum monster menangkapmu. Layar gelap dengan kabut, mata merah menyala, detak jantung dan jump scare. Joystick kiri untuk jalan, geser layar kanan untuk menengok, atau WASD dan panah di komputer. Mirip game maze horror gaya Wolfenstein.">
+<style>
+:root{--bg:#050508;--tx:#e9e9f2;--acc:#ff3b3b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#050508;--tx:#e9e9f2}}
+:root[data-theme="dark"]{--bg:#050508;--tx:#e9e9f2}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--tx);font-family:system-ui,"Arial Black",sans-serif;overscroll-behavior:none}
+body{display:flex;justify-content:center}
+#w{position:relative;width:min(100%,calc(100dvh*9/16));height:min(100%,calc(100vw*16/9));align-self:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:auto}
+#hud{position:absolute;top:8px;left:0;right:0;display:flex;justify-content:space-between;padding:0 14px;font-weight:700;font-size:15px;pointer-events:none;text-shadow:0 0 6px #000}
+#toast{position:absolute;top:44px;left:0;right:0;text-align:center;font-size:14px;color:#ffb3b3;pointer-events:none;opacity:0;transition:opacity .3s}
+#hint{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:space-around;font-size:12px;color:#fff5;pointer-events:none}
+.js{position:absolute;width:100px;height:100px;border:3px solid #fff5;border-radius:50%;margin:-50px 0 0 -50px;pointer-events:none;display:none}
+.js i{position:absolute;left:50%;top:50%;width:40px;height:40px;margin:-20px;border-radius:50%;background:#fff6}
+#ov{position:absolute;inset:0;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center}
+#ov h1{font-size:34px;color:var(--acc);letter-spacing:1px}
+#ov p{font-size:16px;line-height:1.5;max-width:320px;color:#c9c9d6}
+#ov button{font:inherit;font-weight:800;font-size:18px;border:0;background:var(--acc);color:#fff;padding:14px 34px;border-radius:12px;cursor:pointer}
+#ov button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.hide{display:none!important}
+@media (min-aspect-ratio:1/1){#w{width:100%}#ov{gap:10px;padding:12px}#ov h1{font-size:28px}#ov p{font-size:14px;max-width:560px;line-height:1.4}#ov button{padding:10px 30px}#hint{bottom:8px}}
+#fs{position:absolute;top:38px;right:12px;font:inherit;font-size:12px;font-weight:700;color:#fff;background:#fff2;border:1px solid #fff4;border-radius:8px;padding:5px 9px;cursor:pointer;z-index:2}
+#fs:focus-visible{outline:2px solid #fff}
+</style>
+</head>
+<body>
+<div id="w">
+  <canvas id="c"></canvas>
+  <div id="hud"><span id="k">Kunci 0/3</span><span id="tm">0 dtk</span></div>
+  <button id="fs" type="button">Layar penuh</button>
+  <div id="toast"></div>
+  <div id="hint"><span>geser kiri: jalan</span><span>geser kanan: menengok</span></div>
+  <div class="js" id="js"><i id="kn"></i></div>
+  <div id="ov"><h1 id="ot">LABIRIN GELAP</h1><p id="op">Kamu terbangun di labirin yang gelap, hanya ada senter. Kumpulkan 3 kunci, lalu cari pintu hijau. Sesuatu mengintai di kegelapan. Putar HP ke mendatar (landscape) untuk pengalaman terbaik. Geser jari kiri untuk jalan, geser kanan untuk menengok.</p><button id="ob">MULAI</button></div>
+</div>
+<script>
+var N=8,G=2*N+1,W=270,H=480,K=300,map,p,m,keys,got,t,run,scare,dist,dt2,ac,nb=0,last=0,jv={x:0,y:0},kb={},zb,PL=.85;
+var cv=document.getElementById('c'),cx=cv.getContext('2d'),$=function(i){return document.getElementById(i)},w=$('w');
+var SP={};
+function mkS(n,sw,sh,fn){var c=document.createElement('canvas');c.width=sw;c.height=sh;fn(c.getContext('2d'),sw,sh);SP[n]=c}
+mkS('mon',64,128,function(g,a,b){g.fillStyle='#040406';g.beginPath();g.moveTo(14,128);g.lineTo(22,50);g.lineTo(42,50);g.lineTo(50,128);g.fill();
+  g.lineWidth=5;g.strokeStyle='#040406';g.beginPath();g.moveTo(22,56);g.lineTo(3,100);g.moveTo(42,56);g.lineTo(61,100);g.stroke();
+  g.fillStyle='#cfcfbf';g.beginPath();g.ellipse(32,32,15,22,0,0,7);g.fill();g.fillStyle='#000';g.beginPath();g.ellipse(25,28,4,6,0,0,7);g.ellipse(39,28,4,6,0,0,7);g.fill();
+  g.beginPath();g.moveTo(22,44);for(var i=0;i<=6;i++)g.lineTo(22+i*3,i%2?50:42);g.lineTo(40,54);g.lineTo(24,54);g.fill()});
+mkS('key',32,32,function(g){g.strokeStyle='#ffd93d';g.fillStyle='#ffd93d';g.lineWidth=4;g.beginPath();g.arc(10,16,7,0,7);g.stroke();g.fillRect(16,14,14,4);g.fillRect(24,18,3,6);g.fillRect(28,18,3,4)});
+mkS('door',48,96,function(g){g.fillStyle='#0c2';g.fillRect(4,6,40,90);g.fillStyle='#8fa';g.fillRect(10,12,28,78);g.fillStyle='#050';g.fillRect(34,50,4,8)});
+mkS('doorx',48,96,function(g){g.fillStyle='#611';g.fillRect(4,6,40,90);g.fillStyle='#300';g.fillRect(10,12,28,78);g.fillStyle='#a33';g.fillRect(34,50,4,8)});
+function size(){var r=w.getBoundingClientRect(),ls=r.width>r.height;if(ls){H=270;W=Math.round(H*r.width/r.height)||480;K=W/(2*PL)*.95}else{W=270;H=Math.round(W*r.height/r.width)||480;K=H*.62}cv.width=W;cv.height=H;zb=new Float32Array(W)}
+window.addEventListener('resize',size);
+function gen(){
+  map=[];for(var i=0;i<G*G;i++)map.push(1);
+  var seen={},st=[[0,0]];seen['0,0']=1;map[G+1]=0;
+  while(st.length){var c=st[st.length-1],n=[[1,0],[-1,0],[0,1],[0,-1]].filter(function(d){var x=c[0]+d[0],y=c[1]+d[1];return x>=0&&y>=0&&x<N&&y<N&&!seen[x+','+y]});
+    if(!n.length){st.pop();continue}
+    var d=n[Math.floor(Math.random()*n.length)],x=c[0]+d[0],y=c[1]+d[1];seen[x+','+y]=1;
+    map[(2*y+1)*G+2*x+1]=0;map[(2*c[1]+1+d[1])*G+2*c[0]+1+d[0]]=0;st.push([x,y]);}
+  for(var k=0;k<14;k++){var x=1+Math.floor(Math.random()*(G-2)),y=1+Math.floor(Math.random()*(G-2));
+    if(map[y*G+x]&&((!map[y*G+x-1]&&!map[y*G+x+1])||(!map[(y-1)*G+x]&&!map[(y+1)*G+x])))map[y*G+x]=0}
+}
+function wall(x,y){x=Math.floor(x);y=Math.floor(y);return x<0||y<0||x>=G||y>=G||map[y*G+x]===1}
+function hit(x,y,r){return wall(x-r,y-r)||wall(x+r,y-r)||wall(x-r,y+r)||wall(x+r,y+r)}
+function mv(o,dx,dy,r){if(!hit(o.x+dx,o.y,r))o.x+=dx;if(!hit(o.x,o.y+dy,r))o.y+=dy}
+function bfs(){
+  dist=new Array(G*G).fill(999);var sx=Math.floor(p.x),sy=Math.floor(p.y),q=[[sx,sy]];dist[sy*G+sx]=0;
+  for(var i=0;i<q.length;i++){var c=q[i];[[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){var x=c[0]+d[0],y=c[1]+d[1];
+    if(x>=0&&y>=0&&x<G&&y<G&&map[y*G+x]===0&&dist[y*G+x]===999){dist[y*G+x]=dist[c[1]*G+c[0]]+1;q.push([x,y])}})}
+}
+function start(){
+  gen();p={x:1.5,y:1.5,a:Math.PI/2};if(wall(p.x,p.y+1))p.a=0;m={x:1.5,y:G-1.5};
+  var open=[];for(var y=1;y<G-1;y++)for(var x=1;x<G-1;x++)if(!map[y*G+x]&&(x+y>8)&&!(x==G-2&&y==G-2))open.push([x,y]);
+  open.sort(function(){return Math.random()-.5});
+  keys=open.slice(0,3).map(function(o){return{x:o[0]+.5,y:o[1]+.5}});
+  got=0;t=0;run=true;scare=0;dt2=0;nb=0;bfs();
+  $('ov').classList.add('hide');$('k').textContent='Kunci 0/3';
+  if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+  last=performance.now();requestAnimationFrame(loop);
+}
+function tone(f,d,v,ty,sw){if(!ac)return;try{var o=ac.createOscillator(),g=ac.createGain();o.type=ty||'sine';o.frequency.setValueAtTime(f,ac.currentTime);
+  if(sw)o.frequency.exponentialRampToValueAtTime(sw,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);
+  o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function toast(s){var e=$('toast');e.textContent=s;e.style.opacity=1;clearTimeout(toast.h);toast.h=setTimeout(function(){e.style.opacity=0},1800)}
+function ending(title,txt,btn){$('ot').textContent=title;$('op').textContent=txt;$('ob').textContent=btn;$('ov').classList.remove('hide')}
+var FL=1;
+function lt(d,off){var b=FL*Math.pow(Math.max(0,1-d/9),1.6)*(.22+.78*Math.max(0,1-Math.abs(off)*1.25))+.04;if(d<1.3)b+=.2*(1-d/1.3);return Math.min(1,b)}
+function loop(now){
+  if(!run&&scare<=0)return;
+  var dt=Math.min(.05,(now-last)/1000);last=now;
+  if(scare>0){scare-=dt;drawScare();if(scare<=0){run=false;ending('KAMU TERTANGKAP','Ia menemukanmu di kegelapan. Mau coba kabur lagi?','COBA LAGI');return}requestAnimationFrame(loop);return}
+  t+=dt;
+  var fx=jv.x+(kb.d?1:0)-(kb.a?1:0),fy=-jv.y+(kb.w||kb.ArrowUp?1:0)-(kb.s||kb.ArrowDown?1:0),l=Math.hypot(fx,fy);if(l>1){fx/=l;fy/=l}
+  p.a+=((kb.ArrowRight||kb.e?1:0)-(kb.ArrowLeft||kb.q?1:0))*2.2*dt;
+  var ca=Math.cos(p.a),sa=Math.sin(p.a),sp=2.7;
+  if(l>.08)mv(p,(ca*fy-sa*fx)*sp*dt,(sa*fy+ca*fx)*sp*dt,.2);
+  dt2-=dt;if(dt2<=0){bfs();dt2=.2}
+  var d=Math.hypot(m.x-p.x,m.y-p.y);
+  if(t>6){var ms=1.6+Math.min(1,t/90)+got*.3,tx=p.x,ty=p.y;
+    if(Math.floor(m.x)!==Math.floor(p.x)||Math.floor(m.y)!==Math.floor(p.y)){var mxx=Math.floor(m.x),myy=Math.floor(m.y),b=999;
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(q){var x=mxx+q[0],y=myy+q[1];if(x>=0&&y>=0&&x<G&&y<G&&dist[y*G+x]<b){b=dist[y*G+x];tx=x+.5;ty=y+.5}})}
+    var vx=tx-m.x,vy=ty-m.y,vl=Math.hypot(vx,vy)||1;m.x+=vx/vl*ms*dt;m.y+=vy/vl*ms*dt;}
+  keys=keys.filter(function(k){if(Math.hypot(k.x-p.x,k.y-p.y)<.55){got++;$('k').textContent='Kunci '+got+'/3';tone(880,.25,.2,'triangle',1320);toast(got<3?'Kunci diambil. Ia terdengar lebih dekat...':'Semua kunci! Cari pintu hijau!');return false}return true});
+  if(Math.floor(p.x)==G-2&&Math.floor(p.y)==G-2){if(got>=3){run=false;tone(660,.5,.25,'triangle',990);ending('KAMU SELAMAT!','Kamu kabur dalam '+Math.round(t)+' detik. Jangan lupa komentar game apa lagi yang kamu mau!','MAIN LAGI');render(d);return}else toast('Pintu terkunci. Butuh 3 kunci.')}
+  d=Math.hypot(m.x-p.x,m.y-p.y);
+  if(t>6&&d<.6){scare=1;run=false;tone(90,.9,.6,'sawtooth',30);tone(1500,.5,.25,'square',200)}
+  var cl=Math.max(0,Math.min(1,(7-d)/7));nb-=dt;if(nb<=0&&ac&&t>2){tone(55,.12,.5*(.4+cl));setTimeout(function(){tone(50,.12,.4*(.4+cl))},170);nb=1.3-cl*.9}
+  $('tm').textContent=Math.round(t)+' dtk';
+  render(d);requestAnimationFrame(loop);
+}
+function render(d){
+  FL=.92+Math.random()*.08;if(d<3&&Math.random()<.08)FL=.35;
+  var g=cx.createLinearGradient(0,H/2,0,H);g.addColorStop(0,'#000');g.addColorStop(1,'#15151d');
+  cx.fillStyle='#020203';cx.fillRect(0,0,W,H/2);cx.fillStyle=g;cx.fillRect(0,H/2,W,H/2);
+  var rg=cx.createRadialGradient(W/2,H*.9,0,W/2,H*.9,W*.7);rg.addColorStop(0,'rgba(120,120,140,'+.22*FL+')');rg.addColorStop(1,'rgba(0,0,0,0)');
+  cx.fillStyle=rg;cx.fillRect(0,H/2,W,H/2);
+  var dx=Math.cos(p.a),dy=Math.sin(p.a),px=-dy*PL,py=dx*PL;
+  for(var c=0;c<W;c++){
+    var cm=2*c/W-1,rx=dx+px*cm,ry=dy+py*cm,mxx=Math.floor(p.x),myy=Math.floor(p.y),ddx=Math.abs(1/rx),ddy=Math.abs(1/ry),sx,sy,sdx,sdy,side=0;
+    if(rx<0){sx=-1;sdx=(p.x-mxx)*ddx}else{sx=1;sdx=(mxx+1-p.x)*ddx}
+    if(ry<0){sy=-1;sdy=(p.y-myy)*ddy}else{sy=1;sdy=(myy+1-p.y)*ddy}
+    for(var i=0;i<40;i++){if(sdx<sdy){sdx+=ddx;mxx+=sx;side=0}else{sdy+=ddy;myy+=sy;side=1}if(mxx<0||myy<0||mxx>=G||myy>=G||map[myy*G+mxx]===1)break}
+    var pd=side?sdy-ddy:sdx-ddx;if(pd<.05)pd=.05;zb[c]=pd;
+    var wx=side?p.x+pd*rx:p.y+pd*ry;wx-=Math.floor(wx);
+    var lh=K/pd,top=H/2-lh/2,b=lt(pd,cm)*(side?.7:1),br=(Math.floor(wx*4)+mxx*3+myy*7)%3===0?.85:1,gl=Math.floor((wx*6)%1*0+((wx*8)%1<.06?.6:1)*100)/100;
+    var v=Math.floor(120*b*br*gl);cx.fillStyle='rgb('+Math.floor(v*.95)+','+Math.floor(v*.95)+','+Math.floor(v*1.25)+')';cx.fillRect(c,top,1,lh+1);
+  }
+  var list=[{x:m.x,y:m.y,s:'mon',hs:1,w:.5,y0:0,m:1}];
+  keys.forEach(function(k){list.push({x:k.x,y:k.y,s:'key',hs:.22,w:.22,y0:.32+Math.sin(t*3)*.03})});
+  list.push({x:G-1.5,y:G-1.5,s:got>=3?'door':'doorx',hs:.9,w:.45,y0:0,e:1});
+  list.forEach(function(s){s.d=Math.hypot(s.x-p.x,s.y-p.y)});list.sort(function(a,b){return b.d-a.d});
+  var inv=1/(px*dy-dx*py),eyes=null;
+  list.forEach(function(s){
+    var sx=s.x-p.x,sy=s.y-p.y,tX=inv*(dy*sx-dx*sy),tY=inv*(-py*sx+px*sy);if(tY<.15)return;
+    var scX=(W/2)*(1+tX/tY),sh=K*s.hs/tY,sw=s.w*W/(2*PL*tY),top;
+    if(s.y0&&s.s=='key')top=H/2+(K/tY)*(.5-s.hs)-(K/tY)*s.y0;
+    else top=H/2+(K/tY)*(.5-s.hs);
+    var cl=Math.floor(scX-sw/2),cr=Math.floor(scX+sw/2),img=SP[s.s],ba=s.e?.0:1;
+    for(var c=Math.max(0,cl);c<=Math.min(W-1,cr);c++){if(tY>=zb[c])continue;
+      var u=Math.floor((c-cl)/Math.max(1,cr-cl+1)*img.width);cx.drawImage(img,u,0,1,img.height,c,top,1,sh);
+      var bb=s.e?Math.max(lt(s.d,2*c/W-1),.55):lt(s.d,2*c/W-1);cx.fillStyle='rgba(0,0,0,'+(1-bb)+')';cx.fillRect(c,top,1,sh)}
+    if(s.m&&s.d<9&&Math.sin(t*5)>-.75){var ex=scX,ey=top+sh*.25;if(ex>0&&ex<W&&tY<zb[Math.max(0,Math.min(W-1,Math.floor(ex)))])eyes={x:ex,y:ey,r:Math.max(1.2,sh*.02),d:s.d}}
+  });
+  if(eyes){cx.fillStyle='#f22';cx.shadowColor='#f00';cx.shadowBlur=12;var o=eyes.r*5.2;cx.beginPath();cx.arc(eyes.x-o/2,eyes.y,eyes.r*1.5,0,7);cx.arc(eyes.x+o/2,eyes.y,eyes.r*1.5,0,7);cx.fill();cx.shadowBlur=0}
+  var va=Math.max(0,(5-d)/5)*.55,vg=cx.createRadialGradient(W/2,H/2,W*.3,W/2,H/2,H*.65);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba('+(va>0?255:0)+',0,0,'+(va>0?va:.5)+')');cx.fillStyle=vg;cx.fillRect(0,0,W,H);
+}
+function drawScare(){
+  var sh=(Math.random()-.5)*30;cx.setTransform(1,0,0,1,sh,sh);
+  cx.fillStyle=Math.random()<.3?'#600':'#000';cx.fillRect(-40,-40,W+80,H+80);
+  cx.fillStyle='#d8d8c8';cx.beginPath();cx.ellipse(W/2,H/2,W*.42,H*.3,0,0,7);cx.fill();
+  cx.fillStyle='#000';cx.beginPath();cx.ellipse(W*.35,H*.45,W*.09,H*.05,0,0,7);cx.ellipse(W*.65,H*.45,W*.09,H*.05,0,0,7);cx.fill();
+  cx.fillStyle='#f00';cx.beginPath();cx.arc(W*.35,H*.45,W*.03,0,7);cx.arc(W*.65,H*.45,W*.03,0,7);cx.fill();
+  cx.fillStyle='#200';cx.beginPath();cx.moveTo(W*.3,H*.57);for(var i=0;i<=10;i++)cx.lineTo(W*(.3+i*.04),H*(i%2?.63:.55));cx.lineTo(W*.7,H*.68);cx.lineTo(W*.3,H*.68);cx.fill();
+  cx.setTransform(1,0,0,1,0,0);
+}
+var mp=null,lp=null,js=$('js'),kn=$('kn');
+w.addEventListener('pointerdown',function(e){if(!run||e.target.tagName=='BUTTON')return;var r=w.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  try{w.setPointerCapture(e.pointerId)}catch(z){}
+  if(x<r.width/2){if(!mp){mp={id:e.pointerId,x:x,y:y};js.style.display='block';js.style.left=x+'px';js.style.top=y+'px'}}
+  else if(!lp)lp={id:e.pointerId,x:e.clientX}});
+w.addEventListener('pointermove',function(e){
+  if(mp&&e.pointerId==mp.id){var r=w.getBoundingClientRect(),dx=(e.clientX-r.left-mp.x)/45,dy=(e.clientY-r.top-mp.y)/45,l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l}jv={x:dx,y:dy};kn.style.transform='translate('+dx*30+'px,'+dy*30+'px)'}
+  else if(lp&&e.pointerId==lp.id){p.a+=(e.clientX-lp.x)*.012;lp.x=e.clientX}});
+function up(e){if(mp&&e.pointerId==mp.id){mp=null;jv={x:0,y:0};js.style.display='none';kn.style.transform=''}if(lp&&e.pointerId==lp.id)lp=null}
+w.addEventListener('pointerup',up);w.addEventListener('pointercancel',up);
+window.addEventListener('keydown',function(e){kb[e.key.length>1?e.key:e.key.toLowerCase()]=1;if(e.key.indexOf('Arrow')==0)e.preventDefault()});
+window.addEventListener('keyup',function(e){kb[e.key.length>1?e.key:e.key.toLowerCase()]=0});
+$('fs').onclick=function(){try{var d=document.documentElement,r=d.requestFullscreen?d.requestFullscreen():null;if(r&&r.then)r.then(function(){try{screen.orientation.lock('portrait')}catch(e){}}).catch(function(){})}catch(e){}};
+document.addEventListener('fullscreenchange',function(){setTimeout(size,150)});
+$('ob').onclick=function(){try{var e=document.documentElement,q=(e.requestFullscreen||e.webkitRequestFullscreen).call(e);if(q&&q.then)q.then(function(){return screen.orientation.lock('landscape')}).catch(function(){})}catch(x){}setTimeout(function(){size();start()},150)};
+size();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(function(){});
+</script>
+</body>
+</html>
